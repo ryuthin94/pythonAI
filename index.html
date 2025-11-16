@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Face Training Assistant</title>
+    <link rel="stylesheet" href="styles.css" />
+    <!-- MediaPipe CDN -->
+    <script
+      src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"
+      crossorigin="anonymous"
+    ></script>
+    <script
+      src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js"
+      crossorigin="anonymous"
+    ></script>
+    <script
+      src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js"
+      crossorigin="anonymous"
+    ></script>
+    <script
+      src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js"
+      crossorigin="anonymous"
+    ></script>
+    <script
+      src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"
+      crossorigin="anonymous"
+    ></script>
+  </head>
+  <body>
+    <!-- Mourning Ribbon for Queen Sirikit -->
+    <img
+      src="https://github.com/KongNontawatDev/Black-Mourning-Ribbon/blob/2150640c0e623c7fbcca07024287b597f7999a84/ribbon_top_left.png?raw=true"
+      alt="Black mourning ribbon for websites, top left corner, ริบบิ้นไว้ทุกข์สีดำ มุมบนซ้าย สำหรับแสดงความอาลัยบนเว็บไซต์"
+      style="
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 80px;
+        opacity: 0.9;
+        z-index: 9999;
+        pointer-events: none;
+      "
+    />
+
+    <!-- Mourning Modal -->
+    <div id="mourning-modal" class="mourning-modal">
+      <div class="mourning-modal-content">
+        <div class="mourning-header">
+          <h2>In Loving Memory</h2>
+          <h3>Her Majesty Queen Sirikit</h3>
+          <p class="mourning-subtitle">The Queen Mother of Thailand</p>
+        </div>
+        <div class="mourning-body">
+          <p>
+            We deeply mourn the passing of Her Majesty Queen Sirikit, beloved
+            Queen Mother of Thailand.
+          </p>
+          <p>
+            Her dedication to the Thai people and her gracious service will
+            forever be remembered in our hearts.
+          </p>
+          <p class="mourning-thai">ด้วยเกล้าด้วยกระหม่อม ขอเดชะ</p>
+        </div>
+        <button id="mourning-close-btn" class="mourning-close-btn">
+          Pay Respects
+        </button>
+      </div>
+    </div>
+
+    <!-- Login/Signup Modal -->
+    <div id="auth-modal" class="auth-modal">
+      <div class="auth-modal-content">
+        <div class="construction-tag">🚧 Under Construction 🚧</div>
+        <h2 id="auth-title">Patient Login</h2>
+        <div id="auth-form">
+          <input type="text" id="auth-username" placeholder="Username" />
+          <input type="password" id="auth-password" placeholder="Password" />
+          <button id="auth-submit-btn" class="btn btn-primary">Login</button>
+          <p class="auth-toggle">
+            Don't have an account?
+            <a href="#" id="auth-toggle-link">Sign Up</a>
+          </p>
+          <p class="auth-toggle">
+            <a href="#" id="skip-auth-link"
+              >Continue without login (Local only)</a
+            >
+          </p>
+        </div>
+        <div id="user-info" style="display: none">
+          <p>Logged in as: <strong id="logged-username"></strong></p>
+          <button
+            id="sync-btn"
+            class="btn btn-secondary"
+            style="margin: 10px 0"
+          >
+            📤 Sync Data to Server
+          </button>
+          <button id="logout-btn" class="btn btn-danger">Logout</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="container">
+      <!-- Header -->
+      <header class="header">
+        <div class="header-content">
+          <div class="header-left">
+            <h1>Face Tracking Prototype</h1>
+            <p class="subtitle">
+              Website* built with Claude 4.5, Gemini Pro & ChatGPT-5 Mini from a
+              Python prototype.
+            </p>
+          </div>
+          <div class="header-right">
+            <button
+              id="login-btn"
+              class="btn btn-primary"
+              style="display: none"
+            >
+              Login
+            </button>
+            <div class="user-badge" id="user-badge" style="display: none">
+              <span id="badge-username"></span>
+              <button id="badge-logout" class="btn-small">Logout</button>
+            </div>
+          </div>
+        </div>
+      </header>
+      <!-- Main Content -->
+      <div class="main-content">
+        <!-- Video Section -->
+        <div class="video-section">
+          <div class="video-container">
+            <video id="webcam" autoplay playsinline></video>
+            <canvas id="output-canvas"></canvas>
+          </div>
+
+          <!-- Status Indicators -->
+          <div class="status-bar">
+            <div class="status-item">
+              <span class="label">Direction:</span>
+              <span id="direction-status" class="value">-</span>
+            </div>
+            <div class="status-item">
+              <span class="label">Mouth:</span>
+              <span id="mouth-status" class="value">-</span>
+            </div>
+            <div class="status-item">
+              <span class="label">Mode:</span>
+              <span id="mode-status" class="value">Normal</span>
+            </div>
+          </div>
+
+          <!-- Control Buttons -->
+          <div class="controls">
+            <button id="start-btn" class="btn btn-primary">Start Camera</button>
+            <button id="toggle-diag-btn" class="btn btn-secondary" disabled>
+              Toggle Diagnostic
+            </button>
+            <button id="calibrate-btn" class="btn btn-warning" disabled>
+              Calibrate Mouth (3s)
+            </button>
+            <button id="reset-stats-btn" class="btn btn-danger">
+              Reset Stats
+            </button>
+          </div>
+        </div>
+
+        <!-- Stats Panel -->
+        <div class="stats-panel">
+          <h2>Training Statistics</h2>
+
+          <div class="stat-card">
+            <h3>Calibration Settings</h3>
+            <div class="stat-row">
+              <span>Calibration Status:</span>
+              <span id="calibration-status" class="stat-value"
+                >Not Calibrated</span
+              >
+            </div>
+            <div class="stat-row">
+              <span>Required Opening:</span>
+              <span id="threshold-value" class="stat-value">85%</span>
+            </div>
+            <div class="calibration-controls">
+              <button id="decrease-threshold" class="btn-small">-</button>
+              <button id="increase-threshold" class="btn-small">+</button>
+              <button id="reset-calibration" class="btn-small btn-reset">
+                Reset
+              </button>
+            </div>
+          </div>
+
+          <div class="stat-card">
+            <h3>Session Info</h3>
+            <div class="stat-row">
+              <span>Session Duration:</span>
+              <span id="session-time" class="stat-value">00:00</span>
+            </div>
+            <div class="stat-row">
+              <span>Total Sessions:</span>
+              <span id="total-sessions" class="stat-value">0</span>
+            </div>
+          </div>
+
+          <div class="stat-card">
+            <h3>Mouth Exercises</h3>
+            <div class="stat-row">
+              <span>Successful Opens:</span>
+              <span id="mouth-opens" class="stat-value">0</span>
+            </div>
+            <div class="stat-row">
+              <span>This Session:</span>
+              <span id="session-opens" class="stat-value">0</span>
+            </div>
+            <div class="stat-row">
+              <span>Best Streak:</span>
+              <span id="best-streak" class="stat-value">0</span>
+            </div>
+          </div>
+
+          <div class="stat-card">
+            <h3>Head Movement</h3>
+            <div class="stat-row">
+              <span>Left Turns:</span>
+              <span id="left-count" class="stat-value">0</span>
+            </div>
+            <div class="stat-row">
+              <span>Right Turns:</span>
+              <span id="right-count" class="stat-value">0</span>
+            </div>
+            <div class="stat-row">
+              <span>Center Time:</span>
+              <span id="center-time" class="stat-value">0s</span>
+            </div>
+          </div>
+
+          <!-- Instructions -->
+          <div class="instructions">
+            <h3>ℹ️ How to Use</h3>
+            <ul>
+              <li><strong>Green Box:</strong> Mouth open wide (good!)</li>
+              <li><strong>Red Box:</strong> Mouth closed/not enough</li>
+              <li><strong>5 Fingers:</strong> Enable diagnostic dots</li>
+              <li><strong>10 Fingers:</strong> Disable diagnostic mode</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <!-- Footer -->
+      <footer
+        style="
+          text-align: center;
+          padding: 10px;
+          font-size: 0.9em;
+          color: #171a2c;
+          margin-top: 20px;
+        "
+      >
+        <p style="margin: 0">
+          Data saved locally in your browser • No server required
+        </p>
+        <p style="margin: 5px 0 0 0; font-size: 0.8em">
+          Open-source under
+          <a
+            href="https://opensource.org/licenses/MIT"
+            target="_blank"
+            style="color: #3e1750; text-decoration: none"
+            >MIT License
+          </a>
+        </p>
+        <p style="margin: 5px 0 0 0; font-size: 0.8em">
+          © 2025 Thinaphat Sooksri
+        </p>
+        <p style="margin: 5px 0 0 0; font-size: 0.8em">
+          <a
+            href="https://github.com/yourusername/yourproject"
+            target="_blank"
+            style="color: #eee; text-decoration: underline"
+            >View on GitHub</a
+          >
+        </p>
+      </footer>
+    </div>
+
+    <script src="auth.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>
